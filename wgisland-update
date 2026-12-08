@@ -1,0 +1,36 @@
+#!/bin/sh
+# WG Island updater. The repo is PUBLIC, so this works for everyone with no
+# GitHub token. A token, when present, only raises GitHub's rate limit.
+#   wgisland-update               update and restart Enigma2
+#   wgisland-update --no-restart  update only
+#   wgisland-update --check       only say which version is installed / latest
+REPO="westy4ever/wgisland"
+BRANCH="main"
+RAW="https://raw.githubusercontent.com/$REPO/$BRANCH/install_wgisland.sh"
+API="https://api.github.com/repos/$REPO/contents/install_wgisland.sh?ref=$BRANCH"
+
+T=""
+for F in /etc/wgplayer_github_token /etc/novaplay_github_token; do
+    [ -z "$T" ] && [ -s "$F" ] && T=$(tr -d ' \r\n' < "$F")
+done
+
+OUT=/tmp/install_wgisland.sh
+rm -f "$OUT"
+
+# public repo: plain raw download, no token needed
+if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$OUT" "$RAW" 2>/dev/null; else wget -q -O "$OUT" "$RAW"; fi
+
+# fallback: the API with a token (covers rate limiting)
+if { [ ! -s "$OUT" ] || ! head -n 1 "$OUT" | grep -q '^#!/bin/sh'; } && [ -n "$T" ]; then
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL -H "Authorization: Bearer $T" -H "Accept: application/vnd.github.raw" -o "$OUT" "$API"
+    else
+        wget -q --header="Authorization: Bearer $T" --header="Accept: application/vnd.github.raw" -O "$OUT" "$API"
+    fi
+fi
+
+if [ ! -s "$OUT" ] || ! head -n 1 "$OUT" | grep -q '^#!/bin/sh'; then
+    echo "[WGIsland] ERROR: could not download the installer -- check the internet"
+    exit 1
+fi
+exec sh "$OUT" "$@"
