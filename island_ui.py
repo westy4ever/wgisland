@@ -1306,13 +1306,16 @@ class WGIslandRest(Screen):
         div_x = bx + Z(24) + int(inner * 0.50)
         date_x = div_x + Z(18)
         date_w = (bx + self._BW - Z(28)) - date_x
+        q_x = cd_x + Z(156)                     # compass block, right of the countdown
         board = [
-            '<widget name="pcLbl" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#C7CDD6" transparent="1" zPosition="2" />' % (sc(cd_x), sc(Z(12)), sc(cd_w), sc(Z(24)), sc(Z(18))),
-            '<widget name="pcBig" position="%d,%d" size="%d,%d" font="Bold;%d" foregroundColor="%s" transparent="1" zPosition="2" />' % (sc(cd_x), sc(Z(34)), sc(cd_w), sc(Z(42)), sc(Z(30)), _INK),
+            '<widget name="pcLbl" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#C7CDD6" transparent="1" zPosition="2" />' % (sc(cd_x), sc(Z(12)), sc(Z(150)), sc(Z(24)), sc(Z(18))),
+            '<widget name="pcBig" position="%d,%d" size="%d,%d" font="Bold;%d" foregroundColor="%s" transparent="1" zPosition="2" />' % (sc(cd_x), sc(Z(34)), sc(Z(150)), sc(Z(42)), sc(Z(30)), _INK),
+            # Qibla as a small compass dial + degree, beside the countdown
+            '<widget name="pcQdial" position="%d,%d" size="%d,%d" scale="1" alphatest="blend" zPosition="2" />' % (sc(q_x), sc(Z(6)), sc(Z(64)), sc(Z(64))),
+            '<widget name="pcQdeg" position="%d,%d" size="%d,%d" font="Bold;%d" foregroundColor="#7FB2FF" transparent="1" valign="center" zPosition="2" />' % (sc(q_x + Z(72)), sc(Z(14)), sc(Z(150)), sc(Z(48)), sc(Z(21))),
             '<widget name="pcDiv" position="%d,%d" size="%d,%d" backgroundColor="#2A3340" transparent="0" zPosition="1" />' % (sc(div_x), sc(Z(12)), sc(Z(2)), sc(Z(60))),
-            '<widget name="pcHijri" position="%d,%d" size="%d,%d" font="Bold;%d" foregroundColor="#FFC466" transparent="1" zPosition="2" />' % (sc(date_x), sc(Z(10)), sc(date_w), sc(Z(30)), sc(Z(21))),
-            '<widget name="pcGreg" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="%s" transparent="1" zPosition="2" />' % (sc(date_x), sc(Z(36)), sc(date_w), sc(Z(28)), sc(Z(19)), _INK),
-            '<widget name="pcQibla" position="%d,%d" size="%d,%d" font="Bold;%d" foregroundColor="#7FB2FF" transparent="1" zPosition="2" />' % (sc(date_x), sc(Z(60)), sc(date_w), sc(Z(26)), sc(Z(18))),
+            '<widget name="pcHijri" position="%d,%d" size="%d,%d" font="Bold;%d" foregroundColor="#FFC466" transparent="1" zPosition="2" />' % (sc(date_x), sc(Z(14)), sc(date_w), sc(Z(32)), sc(Z(22))),
+            '<widget name="pcGreg" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="%s" transparent="1" zPosition="2" />' % (sc(date_x), sc(Z(46)), sc(date_w), sc(Z(30)), sc(Z(20)), _INK),
             '<widget name="pcAccent" position="%d,%d" size="%d,%d" pixmap="%s" scale="1" alphatest="blend" zPosition="2" />' % (sc(bx + Z(24)), sc(Z(82)), sc(self._BW - Z(48)), sc(Z(3)), _ACCENT_PNG),
         ]
         for i in range(6):
@@ -1350,9 +1353,10 @@ class WGIslandRest(Screen):
         self._recording = False
         self._flash_until = 0
         self._flash_cb = None
-        for n in ("pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcQibla"):
+        for n in ("pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcQdeg"):
             self[n] = Label("")
         self["pcAccent"] = Pixmap()
+        self["pcQdial"] = Pixmap()
         for i in range(6):
             self["pcIcon%d" % i] = Pixmap()
             self["pcName%d" % i] = Label("")
@@ -1360,7 +1364,7 @@ class WGIslandRest(Screen):
         self.update_time()
 
     def _board_widgets(self):
-        return (["pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcQibla", "pcAccent"]
+        return (["pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcQdeg", "pcQdial", "pcAccent"]
                 + ["pcIcon%d" % i for i in range(6)]
                 + ["pcName%d" % i for i in range(6)] + ["pcTime%d" % i for i in range(6)])
 
@@ -1721,14 +1725,18 @@ class WGIslandRest(Screen):
         self["pcBig"].setText(bd["cd_text"])
         self["pcHijri"].setText(bd["hijri"])
         self["pcGreg"].setText(bd["greg"])
-        # Qibla line (true-North bearing to the Kaaba) under the date
+        # Qibla as a small compass dial + degree, beside the countdown
         try:
-            qb, qd8, qd16, _qdist, _qcity = pep.qibla_info()
-            qdir = T(qd8) if qd8 == qd16 else u"%s (%s)" % (T(qd8), qd16)
-            self["pcQibla"].setText(u"\U0001F54B  %s  %d°  %s" % (T("Qibla"), int(round(qb)), qdir))
+            qb, qd8, _qd16, _qdist, _qcity = pep.qibla_info()
+            self["pcQdeg"].setText(u"%d°\n%s" % (int(round(qb)), T(qd8)))
+            from enigma import loadPNG
+            ang = int(round((qb % 360) / 5.0)) * 5 % 360
+            p = os.path.join(_HERE, "qibla_%03d.png" % ang)
+            if os.path.exists(p):
+                self["pcQdial"].instance.setPixmap(loadPNG(p))
         except Exception:
-            self["pcQibla"].setText("")
-        for n in ("pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcQibla", "pcAccent"):
+            self["pcQdeg"].setText("")
+        for n in ("pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcQdeg", "pcQdial", "pcAccent"):
             try:
                 self[n].show()
             except Exception:
