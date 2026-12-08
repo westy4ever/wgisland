@@ -1310,8 +1310,9 @@ class WGIslandRest(Screen):
             '<widget name="pcLbl" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#C7CDD6" transparent="1" zPosition="2" />' % (sc(cd_x), sc(Z(12)), sc(cd_w), sc(Z(24)), sc(Z(18))),
             '<widget name="pcBig" position="%d,%d" size="%d,%d" font="Bold;%d" foregroundColor="%s" transparent="1" zPosition="2" />' % (sc(cd_x), sc(Z(34)), sc(cd_w), sc(Z(42)), sc(Z(30)), _INK),
             '<widget name="pcDiv" position="%d,%d" size="%d,%d" backgroundColor="#2A3340" transparent="0" zPosition="1" />' % (sc(div_x), sc(Z(12)), sc(Z(2)), sc(Z(60))),
-            '<widget name="pcHijri" position="%d,%d" size="%d,%d" font="Bold;%d" foregroundColor="#FFC466" transparent="1" zPosition="2" />' % (sc(date_x), sc(Z(14)), sc(date_w), sc(Z(32)), sc(Z(22))),
-            '<widget name="pcGreg" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="%s" transparent="1" zPosition="2" />' % (sc(date_x), sc(Z(46)), sc(date_w), sc(Z(30)), sc(Z(20)), _INK),
+            '<widget name="pcHijri" position="%d,%d" size="%d,%d" font="Bold;%d" foregroundColor="#FFC466" transparent="1" zPosition="2" />' % (sc(date_x), sc(Z(10)), sc(date_w), sc(Z(30)), sc(Z(21))),
+            '<widget name="pcGreg" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="%s" transparent="1" zPosition="2" />' % (sc(date_x), sc(Z(36)), sc(date_w), sc(Z(28)), sc(Z(19)), _INK),
+            '<widget name="pcQibla" position="%d,%d" size="%d,%d" font="Bold;%d" foregroundColor="#7FB2FF" transparent="1" zPosition="2" />' % (sc(date_x), sc(Z(60)), sc(date_w), sc(Z(26)), sc(Z(18))),
             '<widget name="pcAccent" position="%d,%d" size="%d,%d" pixmap="%s" scale="1" alphatest="blend" zPosition="2" />' % (sc(bx + Z(24)), sc(Z(82)), sc(self._BW - Z(48)), sc(Z(3)), _ACCENT_PNG),
         ]
         for i in range(6):
@@ -1349,7 +1350,7 @@ class WGIslandRest(Screen):
         self._recording = False
         self._flash_until = 0
         self._flash_cb = None
-        for n in ("pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg"):
+        for n in ("pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcQibla"):
             self[n] = Label("")
         self["pcAccent"] = Pixmap()
         for i in range(6):
@@ -1359,7 +1360,7 @@ class WGIslandRest(Screen):
         self.update_time()
 
     def _board_widgets(self):
-        return (["pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcAccent"]
+        return (["pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcQibla", "pcAccent"]
                 + ["pcIcon%d" % i for i in range(6)]
                 + ["pcName%d" % i for i in range(6)] + ["pcTime%d" % i for i in range(6)])
 
@@ -1560,6 +1561,8 @@ class WGIslandRest(Screen):
                 self._render_stats(clk)
             elif mode == "weather":
                 self._render_weather(clk)
+            elif mode == "qibla":
+                self._render_qibla(clk)
             else:  # datetime
                 self._render_single("%s %d %s    ·    %s" % (
                     time.strftime("%a", t), t.tm_mday, time.strftime("%b", t), clk))
@@ -1575,6 +1578,21 @@ class WGIslandRest(Screen):
         top = u"%s   %s" % (T(rd["title"]), rd["big"])
         sub = u"%s   ·   %s" % (rd["sub"], rd["hijri"])
         self._render_lines(top, sub, 0x7CE0A3)
+
+    def _render_qibla(self, clk):
+        try:
+            b, d8, d16, dist, _city = pep.qibla_info()
+        except Exception:
+            self._render_single(clk)
+            return
+        dirtxt = T(d8) if d8 == d16 else u"%s (%s)" % (T(d8), d16)
+        top = u"\U0001F54B  %s   %d°  %s" % (T("Qibla"), int(round(b)), dirtxt)
+        try:
+            dist_s = "{:,}".format(int(round(dist)))
+        except Exception:
+            dist_s = str(int(round(dist)))
+        sub = u"%s km %s" % (dist_s, T("to the Kaaba"))
+        self._render_lines(top, sub, 0xFFC466)
 
     # ── box-telemetry modes ───────────────────────────────────────────────────
     def _render_nownext(self, clk):
@@ -1703,7 +1721,14 @@ class WGIslandRest(Screen):
         self["pcBig"].setText(bd["cd_text"])
         self["pcHijri"].setText(bd["hijri"])
         self["pcGreg"].setText(bd["greg"])
-        for n in ("pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcAccent"):
+        # Qibla line (true-North bearing to the Kaaba) under the date
+        try:
+            qb, qd8, qd16, _qdist, _qcity = pep.qibla_info()
+            qdir = T(qd8) if qd8 == qd16 else u"%s (%s)" % (T(qd8), qd16)
+            self["pcQibla"].setText(u"\U0001F54B  %s  %d°  %s" % (T("Qibla"), int(round(qb)), qdir))
+        except Exception:
+            self["pcQibla"].setText("")
+        for n in ("pcLbl", "pcBig", "pcDiv", "pcHijri", "pcGreg", "pcQibla", "pcAccent"):
             try:
                 self[n].show()
             except Exception:

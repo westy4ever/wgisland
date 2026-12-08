@@ -166,7 +166,8 @@ NOTCH_MODES = [("Clock", "clock"), ("Date + time", "datetime"), ("Hijri date", "
                ("All prayers", "prayer_all"), ("Prayer countdown", "prayer_cd"),
                ("Prayer board", "prayer_board"), ("Ramadan", "ramadan"),
                ("Now / Next", "nownext"), ("Signal", "signal"),
-               ("Box stats", "stats"), ("Weather", "weather"), ("Off", "off")]
+               ("Box stats", "stats"), ("Weather", "weather"),
+               ("Qibla", "qibla"), ("Off", "off")]
 
 # accent colour for tabs / arrows / highlights / the coming prayer (Nusa tones)
 ACCENT_COLORS = [("Blue", "#7FB2FF"), ("Lavender", "#C7B8FF"), ("Green", "#7CE0A3"),
