@@ -139,9 +139,6 @@ _PILLSEL_RGB = 0x24405F          # focused value pill (blue tint)
 _INK_RGB = 0xF5F5F7
 
 
-_CARD_UPD_PROMPTED = False
-
-
 class WGIsland(Screen):
     def __init__(self, session, start_tab=0):
         Screen.__init__(self, session)
@@ -289,9 +286,6 @@ class WGIsland(Screen):
 
     # ── auto update check on open: prompt Yes/No if a newer build exists ───────
     def _check_update_prompt(self):
-        global _CARD_UPD_PROMPTED
-        if _CARD_UPD_PROMPTED:        # at most once per Enigma2 session
-            return
         try:
             from . import island_update as upd  # noqa
         except Exception:
@@ -302,7 +296,7 @@ class WGIsland(Screen):
         def work():
             try:
                 from . import island_update as upd
-                self._upd_res = upd.check(force=False)
+                self._upd_res = upd.check(force=True)   # a fresh check on every open
             except Exception:
                 self._upd_res = {}
         threading.Thread(target=work, name="wgi-card-upd", daemon=True).start()
@@ -316,7 +310,6 @@ class WGIsland(Screen):
     def _upd_prompt_poll(self):
         if getattr(self, "_upd_res", None) is None:
             return
-        global _CARD_UPD_PROMPTED
         try:
             if self._upd_timer is not None:
                 self._upd_timer.stop()
@@ -326,7 +319,6 @@ class WGIsland(Screen):
         res = self._upd_res or {}
         if not res.get("available"):
             return
-        _CARD_UPD_PROMPTED = True
         changes = res.get("changes") or []
         msg = T("A WG Island update is available.") + "\n\n"
         if changes:
