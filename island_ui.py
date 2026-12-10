@@ -1539,7 +1539,8 @@ class WGIslandRest(Screen):
             # during Ramadan, auto-switch the prayer/clock modes to the Ramadan
             # Iftar/Imsak countdown (box modes like weather are left alone)
             if (pep.ramadan_auto() and ip.is_ramadan(t) and mode in
-                    ("clock", "datetime", "hijri", "prayer_all", "prayer_cd", "prayer_board")):
+                    ("clock", "datetime", "hijri", "prayer_all", "prayer_cd",
+                     "prayer_board", "prayer_bar")):
                 mode = "ramadan"
             if mode == "ramadan":
                 self._render_ramadan(clk)
@@ -1549,6 +1550,10 @@ class WGIslandRest(Screen):
             elif mode == "prayer_all":
                 segs = ip.all_prayers_segments(t, h24)
                 self._render_segments(segs) if segs else self._render_single(clk)
+            elif mode == "prayer_bar":
+                segs = ip.all_prayers_segments(t, h24)
+                bd = ip.board_data(t, h24)
+                self._render_pbar(segs, bd) if segs else self._render_single(clk)
             elif mode == "prayer_cd":
                 cd = ip.next_prayer_countdown(t)
                 self._render_single(("%s  in  %s" % (cd[0], ip.fmt_countdown(cd[1]))) if cd else clk)
@@ -1799,6 +1804,58 @@ class WGIslandRest(Screen):
                 self["pseg%d" % i].hide()
             except Exception:
                 pass
+        self._finish()
+
+    def _render_pbar(self, segs, bd):
+        """A full-width prayer bar: the prayers spread evenly across the whole
+        screen, the coming one highlighted with its countdown and an underline."""
+        self._hide_group(self._board_widgets() + ["infoTop", "infoSub",
+                                                  "barTrack", "barFill"])
+        try:
+            self["rtime"].instance.hide()
+        except Exception:
+            pass
+        Z = self._Z
+        segs = segs[:6]
+        n = len(segs) or 1
+        cd = ""
+        try:
+            cd = (bd or {}).get("cd_text", "")
+        except Exception:
+            cd = ""
+        self._set_panel(0, 1920, self._H)
+        colw = 1920 // n
+        acc = pep.accent_rgb()
+        clk = pep.clock_color_rgb()
+        coming_i = -1
+        for i, (txt, coming) in enumerate(segs):
+            if coming:
+                coming_i = i
+                if cd:
+                    txt = u"%s  ·  %s" % (txt, cd)
+            w = min(self._seg_w(txt), colw - Z(12))
+            cx = i * colw + (colw - w) // 2
+            self["pseg%d" % i].setText(txt)
+            self._place("pseg%d" % i, cx, 2, w, self._H - Z(10))
+            try:
+                self["pseg%d" % i].instance.setForegroundColor(gRGB(acc if coming else clk))
+                self["pseg%d" % i].instance.show()
+            except Exception:
+                pass
+        for i in range(n, 6):
+            try:
+                self["pseg%d" % i].hide()
+            except Exception:
+                pass
+        try:
+            if coming_i >= 0:
+                self._place("raccent", coming_i * colw + (colw - Z(128)) // 2,
+                            self._H - Z(8), Z(128), Z(5))
+                self["raccent"].show()
+            else:
+                self["raccent"].hide()
+        except Exception:
+            pass
         self._finish()
 
 
