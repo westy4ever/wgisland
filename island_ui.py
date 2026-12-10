@@ -1624,9 +1624,8 @@ class WGIslandRest(Screen):
                 segs = ip.all_prayers_segments(t, h24)
                 self._render_segments(segs) if segs else self._render_single(clk)
             elif mode == "prayer_bar":
-                segs = ip.all_prayers_segments(t, h24)
                 bd = ip.board_data(t, h24)
-                self._render_pbar(segs, bd) if segs else self._render_single(clk)
+                self._render_pbar(bd) if bd else self._render_single(clk)
             elif mode == "prayer_cd":
                 cd = ip.next_prayer_countdown(t)
                 self._render_single(("%s  in  %s" % (cd[0], ip.fmt_countdown(cd[1]))) if cd else clk)
@@ -1800,7 +1799,7 @@ class WGIslandRest(Screen):
                          + ["pseg%d" % i for i in range(6)] + ["raccent"])
         self._set_panel(self._BX, self._BW, self._BH)
         self["pcLbl"].setText((u"%s %s" % (T("Left until"), bd["cd_name"])) if bd["cd_name"] else T("Next prayer"))
-        self["pcBig"].setText(bd["cd_text"])
+        self["pcBig"].setText(self._cd_compact(bd["cd_text"]))
         self["pcHijri"].setText(bd["hijri"])
         self["pcGreg"].setText(bd["greg"])
         # Qibla as a small compass dial + degree, beside the countdown
@@ -1879,39 +1878,83 @@ class WGIslandRest(Screen):
                 pass
         self._finish()
 
-    def _render_pbar(self, segs, bd):
-        """A full-width prayer bar: the prayers spread evenly across the whole
-        screen, the coming one highlighted with its countdown and an underline."""
-        self._hide_group(self._board_widgets() + ["infoTop", "infoSub",
-                                                  "barTrack", "barFill"])
+    @staticmethod
+    def _cd_compact(s):
+        """'3 hrs, 41 min' -> '3h 41m' so the countdown fits a narrow slot."""
+        if not s:
+            return s
+        r = s
+        for a, b in ((" hrs, ", "h "), (" hr, ", "h "), (" hrs", "h"),
+                     (" hr", "h"), (" mins", "m"), (" min", "m"), (" sec", "s")):
+            r = r.replace(a, b)
+        return r
+
+    def _render_pbar(self, bd):
+        """The whole prayer board as a full-width bar: countdown + Qibla compass
+        + date on the left, the prayer strip spread across the rest, next one
+        highlighted. Reuses the board widgets, repositioned across 1920."""
+        bd = bd or {}
+        Z = self._Z
+        self._hide_group(["rtime", "infoTop", "infoSub", "barTrack", "barFill",
+                          "pcLbl", "pcAccent"]
+                         + ["pseg%d" % i for i in range(6)]
+                         + ["pcIcon%d" % i for i in range(6)])
         try:
             self["rtime"].instance.hide()
         except Exception:
             pass
-        Z = self._Z
-        segs = segs[:6]
-        n = len(segs) or 1
-        cd = ""
+        barH = Z(62)
+        self._set_panel(0, 1920, barH)
+        cy = (barH - Z(34)) // 2
+        # countdown (name + compact time), far left
+        cd = self._cd_compact(bd.get("cd_text", ""))
+        nm = bd.get("cd_name", "")
+        self["pcBig"].setText((u"⏳ %s  %s" % (nm, cd)) if nm else cd)
+        self._fg("pcBig", _INK_RGB)
+        self._place("pcBig", Z(28), cy, Z(250), Z(40))
+        # Qibla compass + degree
+        qok = False
         try:
-            cd = (bd or {}).get("cd_text", "")
+            qb, qd8, _d16, _dist, _c = pep.qibla_info()
+            self["pcQdeg"].setText(u"%d°  %s" % (int(round(qb)), T(qd8)))
+            self._fg("pcQdeg", 0x7FB2FF)
+            from enigma import loadPNG
+            ang = int(round((qb % 360) / 5.0)) * 5 % 360
+            p = os.path.join(_HERE, "qibla_%03d.png" % ang)
+            if os.path.exists(p):
+                self["pcQdial"].instance.setPixmap(loadPNG(p))
+            self._place("pcQdial", Z(292), (barH - Z(48)) // 2, Z(48), Z(48))
+            self._place("pcQdeg", Z(346), cy, Z(140), Z(40))
+            qok = True
         except Exception:
-            cd = ""
-        self._set_panel(0, 1920, self._H)
-        colw = 1920 // n
-        acc = pep.accent_rgb()
-        clk = pep.clock_color_rgb()
+            pass
+        # date, folded to one line
+        self["pcHijri"].setText(bd.get("hijri", ""))
+        self["pcGreg"].setText(bd.get("greg", ""))
+        self._place("pcHijri", Z(500), Z(8), Z(320), Z(28))
+        self._place("pcGreg", Z(500), barH - Z(30), Z(320), Z(26))
+        self._place("pcDiv", Z(838), (barH - Z(40)) // 2, Z(2), Z(40))
+        # prayer strip across the remaining width
+        rows = (bd.get("rows") or [])[:6]
+        n = len(rows) or 1
+        x0 = Z(866)
+        x1 = 1920 - Z(26)
+        region = max(Z(300), x1 - x0)
+        colw = region // n
+        kcol = {"next": pep.accent_rgb(), "sun": 0xFFC466,
+                "normal": pep.clock_color_rgb()}
         coming_i = -1
-        for i, (txt, coming) in enumerate(segs):
-            if coming:
+        for i, (ab, tm, kind) in enumerate(rows):
+            if kind == "next":
                 coming_i = i
-                if cd:
-                    txt = u"%s  ·  %s" % (txt, cd)
-            w = min(self._seg_w(txt), colw - Z(12))
-            cx = i * colw + (colw - w) // 2
+            txt = u"%s  %s" % (ab, tm)
+            w = min(self._seg_w(txt), colw - Z(8))
+            cx = x0 + i * colw + (colw - w) // 2
             self["pseg%d" % i].setText(txt)
-            self._place("pseg%d" % i, cx, 2, w, self._H - Z(10))
+            self._place("pseg%d" % i, cx, cy, w, Z(40))
             try:
-                self["pseg%d" % i].instance.setForegroundColor(gRGB(acc if coming else clk))
+                self["pseg%d" % i].instance.setForegroundColor(
+                    gRGB(kcol.get(kind, 0x9AA6B4)))
                 self["pseg%d" % i].instance.show()
             except Exception:
                 pass
@@ -1920,10 +1963,20 @@ class WGIslandRest(Screen):
                 self["pseg%d" % i].hide()
             except Exception:
                 pass
+        for n2 in ("pcBig", "pcHijri", "pcGreg", "pcDiv"):
+            try:
+                self[n2].show()
+            except Exception:
+                pass
+        for n2 in ("pcQdial", "pcQdeg"):
+            try:
+                (self[n2].show() if qok else self[n2].hide())
+            except Exception:
+                pass
         try:
             if coming_i >= 0:
-                self._place("raccent", coming_i * colw + (colw - Z(128)) // 2,
-                            self._H - Z(8), Z(128), Z(5))
+                self._place("raccent", x0 + coming_i * colw + (colw - Z(120)) // 2,
+                            barH - Z(7), Z(120), Z(4))
                 self["raccent"].show()
             else:
                 self["raccent"].hide()
