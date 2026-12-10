@@ -95,6 +95,8 @@ _I18N_AR = {
     "You're up to date": u"لديك أحدث إصدار",
     "OK install   ·   EXIT close": u"OK تثبيت   ·   خروج إغلاق",
     "EXIT close": u"خروج إغلاق", "Update ready": u"تحديث جاهز",
+    "A WG Island update is available.": u"يتوفّر تحديث لـ WG Island.",
+    "Update now?": u"تحديث الآن؟",
 }
 
 
@@ -134,6 +136,9 @@ _SEL_RGB = 0x1E2633              # focused row highlight
 _SEL_OFF_RGB = 0x101116          # non-focused row (= card bg, invisible)
 _PILLSEL_RGB = 0x24405F          # focused value pill (blue tint)
 _INK_RGB = 0xF5F5F7
+
+
+_CARD_UPD_PROMPTED = False
 
 
 class WGIsland(Screen):
@@ -279,6 +284,74 @@ class WGIsland(Screen):
         self._apply_opacity()
         self._load_tab()
         self._morph(opening=True)
+        self._check_update_prompt()
+
+    # ── auto update check on open: prompt Yes/No if a newer build exists ───────
+    def _check_update_prompt(self):
+        global _CARD_UPD_PROMPTED
+        if _CARD_UPD_PROMPTED:        # at most once per Enigma2 session
+            return
+        try:
+            from . import island_update as upd  # noqa
+        except Exception:
+            return
+        self._upd_res = None
+        import threading
+
+        def work():
+            try:
+                from . import island_update as upd
+                self._upd_res = upd.check(force=False)
+            except Exception:
+                self._upd_res = {}
+        threading.Thread(target=work, name="wgi-card-upd", daemon=True).start()
+        try:
+            self._upd_timer = eTimer()
+            self._upd_timer.callback.append(self._upd_prompt_poll)
+            self._upd_timer.start(500, False)
+        except Exception:
+            self._upd_timer = None
+
+    def _upd_prompt_poll(self):
+        if getattr(self, "_upd_res", None) is None:
+            return
+        global _CARD_UPD_PROMPTED
+        try:
+            if self._upd_timer is not None:
+                self._upd_timer.stop()
+                self._upd_timer = None
+        except Exception:
+            pass
+        res = self._upd_res or {}
+        if not res.get("available"):
+            return
+        _CARD_UPD_PROMPTED = True
+        changes = res.get("changes") or []
+        msg = T("A WG Island update is available.") + "\n\n"
+        if changes:
+            msg += "\n".join(u"• " + c for c in changes[:5]) + "\n\n"
+        msg += T("Update now?")
+        try:
+            self._idle.stop()                 # don't auto-close under the dialog
+        except Exception:
+            pass
+
+        def ans(yes):
+            try:
+                from . import island_update as upd
+                if yes:
+                    upd.open_update(self.session)
+                    return
+            except Exception:
+                pass
+            self._kick_idle()
+
+        try:
+            from Screens.MessageBox import MessageBox
+            self.session.openWithCallback(ans, MessageBox, msg,
+                                          MessageBox.TYPE_YESNO, default=True)
+        except Exception:
+            self._kick_idle()
 
     def _on_close(self):
         try:
