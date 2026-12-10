@@ -141,7 +141,12 @@ say "Done: WG Island ${SHA:-?} installed. Next time just type:  wgisland-update"
 
 # -- 4. restart ----------------------------------------------------------
 if [ "$RESTART" = 1 ]; then
-    say "Restarting Enigma2 ..."
-    killall -9 enigma2 2>/dev/null
+    say "Restarting Enigma2 to load the new version ..."
+    sync
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active enigma2 >/dev/null 2>&1; then
+        systemctl restart enigma2
+    else
+        killall -9 enigma2 2>/dev/null
+    fi
 fi
 exit 0

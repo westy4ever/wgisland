@@ -188,8 +188,9 @@ def can_update():
 
 
 def open_update(session, on_done=None):
-    """Run the updater (--no-restart) in the OpenATV Console, then offer to
-    restart Enigma2 to load the new version."""
+    """Run the updater in the OpenATV Console. On success the installer restarts
+    Enigma2 itself (no prompt) to load the new version; on failure the Console
+    stays open so the error is visible."""
     from Screens.Console import Console
     from Screens.MessageBox import MessageBox
 
@@ -206,19 +207,11 @@ def open_update(session, on_done=None):
             os.remove(_CACHE)
         except Exception:
             pass
+        if on_done:
+            on_done("done")
 
-        def _restart(yes):
-            if yes:
-                from Screens.Standby import TryQuitMainloop
-                session.open(TryQuitMainloop, 3)
-            if on_done:
-                on_done("done")
-
-        session.openWithCallback(
-            _restart, MessageBox,
-            "WG Island update finished.\n\nIf it installed, restart Enigma2 "
-            "now to load the new version?",
-            MessageBox.TYPE_YESNO, default=True)
-
+    # no --no-restart: install_wgisland.sh runs `killall enigma2` at the very end,
+    # but ONLY after a successful install (it exits earlier on any error), so the
+    # box reloads the new version automatically and a failed update never restarts.
     session.openWithCallback(_done, Console, title="WG Island — updating",
-                             cmdlist=[cmd + " --no-restart"], closeOnSuccess=False)
+                             cmdlist=[cmd], closeOnSuccess=False)
