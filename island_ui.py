@@ -1912,10 +1912,10 @@ class WGIslandRest(Screen):
         highlighted. Reuses the board widgets, repositioned across 1920."""
         bd = bd or {}
         Z = self._Z
-        self._hide_group(["rtime", "infoTop", "infoSub", "barTrack", "barFill",
-                          "pcLbl", "pcAccent"]
-                         + ["pseg%d" % i for i in range(6)]
-                         + ["pcIcon%d" % i for i in range(6)])
+        # hide every dynamic widget first (incl. the centred board strip), then
+        # show only the ones the bar reuses -- otherwise the board's pcName/pcTime
+        # strip ghosts underneath the bar
+        self._hide_group(self._dyn_widgets())
         try:
             self["rtime"].instance.hide()
         except Exception:
