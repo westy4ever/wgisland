@@ -165,7 +165,7 @@ CLOCK_COLORS = [("White", "#F5F5F7"), ("Yellow", "#FFE24D"), ("Blue", "#7FB2FF")
 NOTCH_MODES = [("Clock", "clock"), ("Date + time", "datetime"), ("Hijri date", "hijri"),
                ("All prayers", "prayer_all"), ("Prayer countdown", "prayer_cd"),
                ("Prayer board", "prayer_board"), ("Prayer bar", "prayer_bar"),
-               ("Ramadan", "ramadan"),
+               ("Prayer ticker", "prayer_ticker"), ("Ramadan", "ramadan"),
                ("Now / Next", "nownext"), ("Signal", "signal"),
                ("Box stats", "stats"), ("Weather", "weather"),
                ("Qibla", "qibla"), ("Off", "off")]

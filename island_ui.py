@@ -97,6 +97,7 @@ _I18N_AR = {
     "EXIT close": u"خروج إغلاق", "Update ready": u"تحديث جاهز",
     "A WG Island update is available.": u"يتوفّر تحديث لـ WG Island.",
     "Update now?": u"تحديث الآن؟",
+    "in": u"خلال", "Prayer ticker": u"شريط متحرك",
 }
 
 
@@ -1414,14 +1415,25 @@ class WGIslandRest(Screen):
             '<widget name="barTrack" position="0,0" size="%d,%d" backgroundColor="#2A3340" transparent="0" cornerRadius="%d" zPosition="1" />' % (sc(Z(10)), sc(Z(8)), sc(Z(4))),
             '<widget name="barFill" position="0,0" size="%d,%d" backgroundColor="%s" transparent="0" cornerRadius="%d" zPosition="2" />' % (sc(Z(10)), sc(Z(8)), _ACCENT, sc(Z(4))),
             '<widget name="recDot" position="0,0" size="%d,%d" font="Bold;%d" foregroundColor="#FF5A5A" transparent="1" halign="center" valign="center" zPosition="3" />' % (sc(Z(24)), sc(Z(24)), sc(Z(20))),
+            # scrolling ticker (a wide label moved left each frame)
+            '<widget name="tickr" position="0,0" size="%d,%d" font="Bold;%d" foregroundColor="%s" transparent="1" halign="left" valign="center" zPosition="2" />' % (sc(Z(6000)), sc(Z(40)), sc(Z(24)), _INK),
         ] + board + ['</screen>'])
         self["rpanel"] = Label("")
         self["rtime"] = Label("")
         self["raccent"] = Pixmap()
         for i in range(6):
             self["pseg%d" % i] = Label("")
-        for n in ("infoTop", "infoSub", "barTrack", "barFill", "recDot"):
+        for n in ("infoTop", "infoSub", "barTrack", "barFill", "recDot", "tickr"):
             self[n] = Label("")
+        # scrolling-ticker state
+        self._tick_timer = eTimer()
+        self._tick_timer.callback.append(self._tick_scroll)
+        self._ticker_on = False
+        self._tick_text = ""
+        self._tick_x = 0
+        self._tick_period = 1
+        self._tick_tw = 0
+        self._tick_y = 0
         self._px, self._pw = (1920 - self._W) // 2, self._W
         self._recording = False
         self._flash_until = 0
@@ -1444,7 +1456,7 @@ class WGIslandRest(Screen):
     # ── shared geometry / housekeeping ────────────────────────────────────────
     def _dyn_widgets(self):
         """Every content widget that a render path might leave behind."""
-        return (["rtime", "raccent", "infoTop", "infoSub", "barTrack", "barFill"]
+        return (["rtime", "raccent", "infoTop", "infoSub", "barTrack", "barFill", "tickr"]
                 + ["pseg%d" % i for i in range(6)] + self._board_widgets())
 
     def _panel_bg(self):
@@ -1615,6 +1627,8 @@ class WGIslandRest(Screen):
                     ("clock", "datetime", "hijri", "prayer_all", "prayer_cd",
                      "prayer_board", "prayer_bar")):
                 mode = "ramadan"
+            if mode != "prayer_ticker":
+                self._stop_ticker()
             if mode == "ramadan":
                 self._render_ramadan(clk)
             elif mode == "prayer_board":
@@ -1626,6 +1640,9 @@ class WGIslandRest(Screen):
             elif mode == "prayer_bar":
                 bd = ip.board_data(t, h24)
                 self._render_pbar(bd) if bd else self._render_single(clk)
+            elif mode == "prayer_ticker":
+                bd = ip.board_data(t, h24)
+                self._render_ticker(bd) if bd else self._render_single(clk)
             elif mode == "prayer_cd":
                 cd = ip.next_prayer_countdown(t)
                 self._render_single(("%s  in  %s" % (cd[0], ip.fmt_countdown(cd[1]))) if cd else clk)
@@ -1983,6 +2000,86 @@ class WGIslandRest(Screen):
         except Exception:
             pass
         self._finish()
+
+    # ── scrolling ticker (LED-banner style running text) ─────────────────────
+    def _ticker_text(self, bd):
+        bd = bd or {}
+        parts = []
+        nm = bd.get("cd_name", "")
+        cd = self._cd_compact(bd.get("cd_text", ""))
+        if nm and cd:
+            parts.append(u"⏳ %s %s %s" % (nm, T("in"), cd))
+        for ab, tm, _kind in (bd.get("rows") or []):
+            parts.append(u"%s %s" % (ab, tm))
+        hij = bd.get("hijri", "")
+        greg = bd.get("greg", "")
+        if hij:
+            parts.append(hij)
+        if greg:
+            parts.append(greg)
+        try:
+            qb, qd8, _d16, dist, _c = pep.qibla_info()
+            parts.append(u"\U0001F54B %s %d° %s" % (T("Qibla"), int(round(qb)), T(qd8)))
+        except Exception:
+            pass
+        return u"      •      ".join(parts)
+
+    def _render_ticker(self, bd):
+        Z = self._Z
+        self._hide_group(self._dyn_widgets())
+        try:
+            self["rtime"].instance.hide()
+        except Exception:
+            pass
+        barH = Z(52)
+        self._ticker_bh = barH
+        self._set_panel(0, 1920, barH)
+        content = self._ticker_text(bd)
+        if content != self._tick_text:
+            first = (self._tick_text == "")
+            self._tick_text = content
+            unit = content + u"      •      "
+            self._tick_period = max(1, self._seg_w(unit))
+            # two copies so the wrap is seamless
+            self["tickr"].setText(unit + unit)
+            self._tick_tw = self._tick_period * 2 + Z(200)
+            if first:
+                self._tick_x = 0
+        self._fg("tickr", pep.clock_color_rgb())
+        self._tick_y = (barH - Z(36)) // 2
+        self._place("tickr", self._tick_x, self._tick_y, self._tick_tw, Z(40))
+        try:
+            self["tickr"].show()
+        except Exception:
+            pass
+        if not self._ticker_on:
+            self._ticker_on = True
+            try:
+                self._tick_timer.start(40, False)
+            except Exception:
+                pass
+        self._finish()
+
+    def _tick_scroll(self):
+        if not self._ticker_on:
+            return
+        Z = self._Z
+        self._tick_x -= Z(3)
+        if self._tick_x <= -self._tick_period:
+            self._tick_x += self._tick_period
+        self._place("tickr", self._tick_x, self._tick_y, self._tick_tw, Z(40))
+
+    def _stop_ticker(self):
+        if getattr(self, "_ticker_on", False):
+            try:
+                self._tick_timer.stop()
+            except Exception:
+                pass
+            self._ticker_on = False
+        try:
+            self["tickr"].hide()
+        except Exception:
+            pass
 
 
 # ── Qibla compass ─────────────────────────────────────────────────────────────
